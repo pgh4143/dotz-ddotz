@@ -1,9 +1,11 @@
 /* ---------- 분할 창 (docs/split-panes.md): the model ----------
    A split exists only on the chat tab, and a pane holds only what a row of the chat list opens (owner 8f7c8c3d): a conversation, or a KakaoTalk room of the
-   chat list's 메일 · 카카오톡 card. Panes are leaves {id, kind: "chat"|"app", t, at, stick, dot} (an app pane is that KakaoTalk room in 모니터링's own screen:
+   chat list's 메일 · 카카오톡 card. Panes are leaves {id, kind: "chat"|"app"|"pc", t, at, stick, dot} (an app pane is that KakaoTalk room in 모니터링's own screen:
    t is "i:kakao#kk:<room>") of a tree: one pane, or two side by side as {dir: "row", a, b, r} (r = a's share, 0.2..0.8;
    at most two, left and right only, owner 950d715f);
-   one is active and holds the real section. The screen is 43-panes-view.js, the inactive panes are 43-panes-mirror.js. With one pane (or none) nothing here touches the page. */
+   one is active and holds the real section. The screen is 43-panes-view.js, the inactive panes are 43-panes-mirror.js. With one pane (or none) nothing here touches the page.
+   A pc pane (kind "pc", t = the address of another computer of /api/peers, 33-peers.js) is that computer's own web app in a frame, with its own gateway,
+   login and conversation list: it is never the active pane, so the page's own state always belongs to the other pane. */
 const PANE_KEY = "dotz-panes", PANE_MAX = 2;
 let PN = { root: null, active: "", seq: 0 };
 const paneLeaf = n => !n.dir;
@@ -17,7 +19,9 @@ const paneNew = (kind, t) => ({ id: `p${++PN.seq}`, kind, t, at: null, stick: tr
 const paneKkT = id => `${KK_KEY}#kk:${enc(id)}`;
 const paneKkId = t => (String(t).startsWith(`${KK_KEY}#kk:`) ? decodeURIComponent(String(t).slice(KK_KEY.length + 4)) : "");
 // What a pane can hold: a conversation, or a KakaoTalk room.
-const paneCanHold = (kind, t) => (kind === "chat" ? validTarget(t) : kind === "app" && !!paneKkId(t));
+const paneCanHold = (kind, t) => (kind === "chat" ? validTarget(t) : kind === "app" ? !!paneKkId(t) : kind === "pc" && !!panePc(t));
+// The other computer a pc pane can show: a direct one of the list. A relay row has no app of its own and a public address has its own login (no frame).
+const panePc = url => prOthers().find(p => p.url === url && !p.via && !p.public) || null;
 // The chat tab is lit: the conversation view (not a mail opened from 모니터링), or 모니터링's screen lent to an app pane (PN.app, set by paneGoApp,
 // cleared by the next go() that does not come from a pane).
 const paneTabOk = () => (current === "chat" && !monCtx) || (current === "monitoring" && !!PN.app && paneCount() > 1 && paneFind(PN.active).kind === "app");
@@ -77,12 +81,22 @@ function paneSplit(t, kind, side, atId = "") {
   if (paneCount() >= PANE_MAX) return "";
   const at = paneFind(atId) || paneFind(PN.active), np = paneNew(kind, t), first = side === "left";
   paneSwap(at, { dir: "row", a: first ? np : at, b: first ? at : np, r: 0.5 });
-  paneFocus(np.id);
+  if (kind === "pc") { paneSync(); panePersist(); } else paneFocus(np.id);
   return np.id;
+}
+// Another computer next to this one (the computer sheet's 옆 칸에): a new pane at the right, or in place of the pane that is not active when two are open.
+function paneSplitPc(url) {
+  if (!panePc(url) || !paneTabOk() || narrowChat()) return "";
+  const dup = paneOpenIn("pc", url);
+  if (dup) return dup.id;
+  if (paneCount() >= PANE_MAX) { const other = paneLeaves().find(p => p.id !== PN.active); return paneReplace(other.id, url, "pc") ? other.id : ""; }
+  const box = paneDragBoxes()[0];   // the drag's rule: no split that leaves a pane under 280px (43-panes-drag.js paneSplitFits)
+  if (box && !paneSplitFits(box.r)) { toast(TX("misc.pk.narrow"), true); return ""; }
+  return paneSplit(url, "pc", "right");
 }
 function paneReplace(id, t, kind) {
   const p = paneFind(id);
-  if (!p || !paneCanHold(kind, t) || !paneTabOk()) return false;
+  if (!p || !paneCanHold(kind, t) || !paneTabOk() || (kind === "pc" && p.id === PN.active)) return false;
   const dup = paneOpenIn(kind, t);
   if (dup && dup !== p) { paneFocus(dup.id); return false; }
   if (p.kind === kind && p.t === t) return true;
@@ -95,6 +109,7 @@ function paneReplace(id, t, kind) {
 function paneFocus(id) {
   const p = paneFind(id);
   if (!p || p.id === PN.active) return;
+  if (p.kind === "pc") { paneFrameFocus(p.id); return; }   // the frame takes the keys; the page's own pane stays the active one
   paneLeave(paneFind(PN.active));
   PN.active = p.id; p.dot = "";
   paneEnter(p);
@@ -127,7 +142,8 @@ function paneClose(id) {
   paneSwap(par, sib);
   paneForget(id);
   if (PN.active === id) {
-    const next = paneLeaves(sib)[0];
+    const next = paneLeaves(sib).find(x => x.kind !== "pc");
+    if (!next) { PN.root = null; PN.active = ""; paneSync(); panePersist(); return true; }   // only another computer's frame is left: the split ends, this page stays
     PN.active = next.id; next.dot = "";
     paneEnter(next);
   } else paneSync();
@@ -155,8 +171,10 @@ function panePrune(d) {
   };
   const tree = prune(d.root);
   if (!tree) return null;
-  const lv = paneLeaves(tree), root = lv.length < 2 ? lv[0] : { dir: "row", a: lv[0], b: lv[1], r: tree.dir === "row" && tree.a === lv[0] ? tree.r : 0.5 };
-  return { root, active: (lv.find(p => p.id === d.active) || lv[0]).id, seq: Math.max(Number(d.seq) || 0, ...lv.map(p => Number(p.id.slice(1)) || 0)) };
+  const lv = paneLeaves(tree), own = lv.filter(p => p.kind !== "pc");
+  if (!own.length) return null;   // a pc pane is never the active one: a layout of other computers only opens as this page alone
+  const root = lv.length < 2 ? lv[0] : { dir: "row", a: lv[0], b: lv[1], r: tree.dir === "row" && tree.a === lv[0] ? tree.r : 0.5 };
+  return { root, active: (own.find(p => p.id === d.active) || own[0]).id, seq: Math.max(Number(d.seq) || 0, ...lv.map(p => Number(p.id.slice(1)) || 0)) };
 }
 // The saved layout, after the first go(): the page keeps what it shows (the active pane takes it over, paneSync).
 function paneRestore() {

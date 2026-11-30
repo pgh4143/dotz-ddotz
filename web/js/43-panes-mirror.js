@@ -19,9 +19,10 @@ function paneLeave(p) {
 }
 
 // An app pane is a KakaoTalk room: named by it, the state line says where it is from.
-const paneName = p => (p.kind === "app" ? (KK.rooms.find(r => r.chatId === paneKkId(p.t)) || {}).name || TX("misc.pane.room") : targetName(p.t));
+const paneName = p => (p.kind === "app" ? (KK.rooms.find(r => r.chatId === paneKkId(p.t)) || {}).name || TX("misc.pane.room") : p.kind === "pc" ? (panePc(p.t) || {}).name || TX("misc.pr.other") : targetName(p.t));
 function paneState(p) {
   if (p.kind === "app") return TX("decision.app.kakao");
+  if (p.kind === "pc") return TX("misc.pr.other");
   const i = targetInfo(p.t);
   return isRelayT(p.t) ? RELAY.note[p.t] || "" : isRowT(p.t) ? FIXED_DESC[p.t] : i.alive ? statusKo(i.status) : TX("common.status.ended");
 }
@@ -53,6 +54,22 @@ function paneMirror(p) {
   PNM.set(p.id, m);
   if (m.k) paneStrip(m);
   return m.node;
+}
+// A pc pane: the head (the computer's name, close) over that computer's own web app, the way the installed app frames another computer (33-peers.js prGo):
+// its own address, login and event stream, with the device id handed over as a switch does. Moving the frame in the page (a swap, another tab and back) reloads it;
+// the app there opens again on the conversation it last showed.
+function paneFrameEl(p) {
+  const { head } = paneHeadEl(p), src = `${p.t}/?did=${enc(DEVICE_ID)}#chat`;
+  return el("div", { class: "pane-mir pane-pc" }, head, el("iframe", { class: "pane-frame", title: paneName(p), src, allow: "clipboard-write; fullscreen" }));
+}
+const paneFrameOf = id => (PNV.el ? PNV.el.querySelector(`.pane[data-id="${id}"] .pane-frame`) : null);
+function paneFrameFocus(id) { const f = paneFrameOf(id); if (f) f.focus(); }
+// The pc pane whose frame posted a message (33-peers.js: its own computer sheet asks the app around it to switch).
+const paneOfFrame = win => paneLeaves().find(p => p.kind === "pc" && (paneFrameOf(p.id) || {}).contentWindow === win) || null;
+// A computer picked inside a pc pane (the app there posts only direct computers): this one closes the pane (it is already beside it), another one takes the pane.
+function paneFramePick(pane, p) {
+  if (p.self) paneClose(pane.id);
+  else paneReplace(pane.id, p.url, "pc");
 }
 // The composer of an inactive pane is the open composer's own markup (no id twice, nothing live in it), so the box, the line under it and the send button
 // sit where they sit in the open pane. A click on it activates the pane and puts the caret in the box (43-panes-view.js).

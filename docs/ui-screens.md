@@ -116,7 +116,7 @@ flowchart LR
     c_panes(["panes code"])
     o_panes_dialog["dialog (1)"]
     o_panes_float["float (2)"]
-    o_panes_toast["toast (7)"]
+    o_panes_toast["toast (8)"]
   end
   subgraph a_peers["peers"]
     c_peers(["peers code"])

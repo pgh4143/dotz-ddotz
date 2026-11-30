@@ -152,12 +152,14 @@ function prFrameClose(viaHistory = true) {
 }
 // From the computer opened in the frame: its own switcher asks this app to change the frame or close it. Only computers in this
 // gateway's own list are followed (never a free URL).
+// The same ask from another computer shown in a split pane (43-panes-mirror.js paneFramePick).
 window.addEventListener("message", ev => {
   const d = ev.data || {};
-  if (!PRF.node || d.dotz !== "peer-pick" || typeof d.url !== "string") return;
+  if (d.dotz !== "peer-pick" || typeof d.url !== "string") return;
   if (!PR.list.some(p => p.url === ev.origin)) return;
-  const p = PR.list.find(x => x.url === d.url);
-  if (!p) return;
+  const p = PR.list.find(x => x.url === d.url), pane = p && typeof paneOfFrame === "function" ? paneOfFrame(ev.source) : null;
+  if (pane) { paneFramePick(pane, p); return; }
+  if (!PRF.node || !p) return;
   if (p.self) prFrameClose(); else prGo(prUrl(p, `?did=${enc(DEVICE_ID)}`));
 });
 
@@ -176,6 +178,12 @@ function prPick(p, o = {}) {
   prGo(prUrl(p, `?did=${enc(DEVICE_ID)}${o.auto ? "&auto=1" : ""}`));   // the device id goes along: the push subscriptions on both computers become one device
 }
 
+// 옆 칸에: on the chat tab of a wide window, another computer opens in a split pane beside this page's conversation (43-panes.js paneSplitPc),
+// each pane on its own gateway. Not inside another computer's frame (that page is itself a pane or the installed app's frame).
+function prPaneBtn(p, off) {
+  if (typeof paneSplitPc !== "function" || off || p.self || selfDown || prEmbedded || narrowChat() || !paneTabOk() || !panePc(p.url) || paneOpenIn("pc", p.url)) return null;
+  return el("button", { type: "button", class: "btn tonal inrow pr-pane", text: TX("misc.pr.beside"), "aria-label": TX("misc.pr.beside_title", { name: p.name }), onclick: () => { prClose(false); paneSplitPc(p.url); } });
+}
 // 지우기: an offline computer that paired with this one can be forgotten (DELETE /api/peers); an online, relay or public row never gets the button.
 function prForgetBtn(p, off) {
   if (!off || p.via || p.public) return null;
@@ -233,8 +241,8 @@ function prSheet() {
       el("span", { class: "pr-tx" }, el("span", { class: "pr-t", text: p.name }), sub ? el("span", { class: "pr-sub", text: sub }) : null),
       fl ? el("span", { class: `tag ${PR_FLEET_TONE[fl.state] || "off"}`, text: st }) : null,
       bad ? el("span", { class: "tag off", text: st }) : alert ? el("span", { class: `pr-n${p.need > 0 ? " need" : ""}`, text: String((p.need || 0) + (p.unread || 0)) }) : here ? icon("check", "pr-ck") : null);
-    const screen = dskRowBtn(p) || prForgetBtn(p, off);
-    return screen ? el("div", { class: "pr-line" }, row, screen) : row;
+    const btns = [prPaneBtn(p, off), dskRowBtn(p) || prForgetBtn(p, off)].filter(Boolean);
+    return btns.length ? el("div", { class: "pr-line" }, row, ...btns) : row;
   });
   const manage = el("button", { type: "button", class: "pr-row pr-manage", onclick: () => { prClose(false); go("settings"); } }, icon("settings"), el("span", { class: "pr-t", text: TX("misc.pr.manage") }));
   clear(PR.node.firstElementChild).append(el("div", { class: "pr-hd", id: "pr-t", text: TX("misc.pr.mine") }), el("div", { class: "pr-list" }, rows, manage));
