@@ -46,6 +46,8 @@
   "misc.pr.home_more": "홈, 다른 컴퓨터에 새 알림",
   "misc.pr.switch_tip": "컴퓨터 바꾸기 ({key}, 다음 컴퓨터로)",
   "misc.pr.other": "다른 컴퓨터",
+  "misc.pr.beside": "옆 칸에",
+  "misc.pr.beside_title": "{name}을(를) 옆 칸에 열어요",
   "misc.pr.going": "{name}(으)로 넘어가요",
   "misc.pr.remove": "제거",
   "misc.pr.remove_title": "내 컴퓨터에서 {name} 제거",

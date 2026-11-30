@@ -49,6 +49,8 @@
 .pane-hd .pane-x { margin-left: auto; }
 /* the open pane is told by its head: the title of the others is quieter (the state line is --fg-3 already) */
 .pane:not(.on) .pane-hd .cv-hd-t { color: var(--fg-3); }
+/* a pc pane: another computer's own web app under the pane head (43-panes-mirror.js paneFrameEl) */
+.pane-pc .pane-frame { flex: 1; min-height: 0; display: block; width: 100%; border: 0; background: var(--bg); }
 .pane-pj { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-pj > .view { max-width: none; margin: 0; padding: var(--sp-4); }
 
